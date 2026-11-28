@@ -2,8 +2,6 @@
 
 # Remote Desktop Guide
 
-### 把桌面留在远方，把工作带在身边。
-
 **Tailscale × Remote Desktop**
 
 Windows · Linux · macOS
