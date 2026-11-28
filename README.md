@@ -2,7 +2,9 @@
 
 # Remote Desktop Guide
 
-**Tailscale × Remote Desktop**
+**Private Network × Remote Desktop**
+
+Tailscale · WireGuard · NetBird · Headscale
 
 Windows · Linux · macOS
 
@@ -12,7 +14,7 @@ Windows · Linux · macOS
 
 用私有网络连接设备，用合适的桌面协议进入工作环境。
 
-[方案概览](#方案概览) · [互联矩阵](#跨平台互联矩阵) · [平台指南](#平台指南) · [体验与排查](#体验与排查) · [官方参考](#官方参考)
+[方案概览](#方案概览) · [接入路线](#选择接入路线) · [自搭指南](docs/self-hosted.md) · [互联矩阵](#跨平台互联矩阵) · [平台指南](#平台指南) · [体验与排查](#体验与排查) · [官方参考](#官方参考)
 
 </div>
 
@@ -22,7 +24,7 @@ Windows · Linux · macOS
 
 这是一份面向个人工作站和小型团队的远程桌面选型指南。我们希望用已有设备、成熟客户端和清晰的连接方式，让不同系统之间的远程工作更简单。
 
-**只分享思路、平台选择和官方参考。** 不提供部署脚本、配置文件、账户凭据或具体设备信息。
+**分享思路、操作路线、平台选择和官方参考。** 不提供部署脚本、配置文件、账户凭据或具体设备信息。
 
 ## 方案概览
 
@@ -30,14 +32,14 @@ Windows · Linux · macOS
 
 | 层次 | 负责什么 | 可选组件 |
 | --- | --- | --- |
-| 网络 | 让获得授权的设备彼此可达 | Tailscale |
+| 网络 | 让获得授权的设备彼此可达 | Tailscale / 自建 WireGuard / NetBird / Headscale |
 | 协议 | 传输桌面画面、键鼠输入和支持的重定向功能 | RDP / VNC |
 | 会话 | 决定进入哪个桌面，以及锁屏、登录和断开时的行为 | Windows 远程桌面 / GNOME 远程登录 / macOS 屏幕共享等 |
 
 ```mermaid
 flowchart LR
     C["控制端<br/>Windows · Linux · macOS"]
-    N["Tailscale 私有网络<br/>设备连接与访问控制"]
+    N["私有网络<br/>托管组网 / VPS 自搭"]
     W["Windows 桌面<br/>RDP"]
     L["Linux 桌面<br/>RDP / VNC"]
     M["macOS 桌面<br/>屏幕共享 / VNC"]
@@ -53,9 +55,33 @@ flowchart LR
     class W,L,M host
 ```
 
-图中 Tailscale 表示网络层，不是所有桌面流量必须经过的一台中心服务器。设备之间可能直连，也可能使用中继，取决于网络条件。[连接类型说明](https://tailscale.com/docs/reference/connection-types)
+图中的私有网络可以选择托管组网，也可以用自己的 VPS 搭建。Tailscale、NetBird 等方案可能建立直连或使用中继；本文的 WireGuard 星型方案则固定经过 VPS 转发。[Tailscale 连接类型说明](https://tailscale.com/docs/reference/connection-types) · [自搭拓扑与操作](docs/self-hosted.md)
 
 这套组合无需为桌面访问专门开放路由器的公网 RDP/VNC 入口。**网络可达仍不等于桌面可登录**：目标系统需要提供对应服务，访问策略、主机防火墙和桌面认证也需要允许连接。
+
+## 选择接入路线
+
+桌面协议和客户端可以保留，按自己的运维条件选择网络层。
+
+| 你的情况 | 参考路线 | 需要自己维护 |
+| --- | --- | --- |
+| 希望尽快使用托管组网 | Tailscale | 设备接入、访问策略和桌面服务 |
+| 有 VPS，少量设备，不使用 Tailscale 客户端 | **WireGuard 星型组网** | VPS 转发、每台设备的密钥、路由和访问规则 |
+| 有 VPS，希望设备管理与自动直连 / 中继 | **自托管 NetBird** | 控制与中继服务、域名、TLS、身份和访问策略 |
+| 接受 Tailscale 客户端，希望自建控制端 | **Headscale + 自建 DERP** | 控制端、客户端注册、策略与中继 |
+
+**不想使用 Tailscale 客户端，选 WireGuard 或 NetBird；只想替换 Tailscale 托管控制端，再考虑 Headscale。** 仅自建一个 DERP 中继不会替代完整控制端。[Headscale 定位](https://headscale.net/stable/)
+
+### 有自己的 VPS，从哪里开始？
+
+1. 按设备数量和管理需求，选择上表的一条路线。
+2. 准备 VPS、管理权限和所选方案需要的公网入口；需要域名与 TLS 的方案先完成这些准备。
+3. 在 VPS 部署网络服务，在控制端和被控端安装对应组网客户端。
+4. 完成设备注册或公钥交换，设置路由、转发和设备间访问权限。
+5. 在被控设备启用桌面服务，并限制为获准的 VPN 来源。
+6. 在桌面客户端填写**被控设备的 VPN 地址**，验证登录、锁屏与重连行为。
+
+→ **[阅读 VPS 自搭指南](docs/self-hosted.md)**：按路线查看服务器操作、Win / Linux / Mac 客户端接入、验收和维护事项。
 
 ## 跨平台互联矩阵
 
@@ -135,7 +161,7 @@ Mac 上安装 Windows App，是让 Mac **连接 RDP 主机**，并不会把 Mac 
 
 1. **明确目标。** 要接回当前桌面，还是进入一个远程工作会话？
 2. **确认主机能力。** 检查系统版本、桌面环境与被控服务的支持范围。
-3. **建立私有网络。** 两端接入 Tailscale，并确认访问策略允许所需方向。
+3. **建立私有网络。** 两端接入所选网络方案，并确认访问策略允许所需方向；有 VPS 的用户可参考[自搭指南](docs/self-hosted.md)。
 4. **选择匹配的客户端。** 目标是 RDP 就使用 RDP 客户端，目标是 VNC 就使用 VNC 客户端。
 5. **验证完整生命周期。** 除首次连接外，还应观察锁屏、断开重连和机器重启后的行为。
 
@@ -161,7 +187,7 @@ Mac 上安装 Windows App，是让 Mac **连接 RDP 主机**，并不会把 Mac 
 
 | 现象 | 优先核对 |
 | --- | --- |
-| 设备不可达 | 两端在线状态、Tailscale 网络连接与访问策略 |
+| 设备不可达 | 两端在线状态、VPN 握手或注册状态、路由与访问策略 |
 | 设备可达，桌面服务不可达 | 服务是否运行、监听地址、主机防火墙 |
 | 服务可达，登录被拒绝 | 桌面认证、账户权限、认证方式与客户端兼容性 |
 | 认证后窗口立即关闭 | 服务端会话日志、锁屏状态、会话冲突与图形环境 |
@@ -172,7 +198,7 @@ Mac 上安装 Windows App，是让 Mac **连接 RDP 主机**，并不会把 Mac 
 
 ## 访问边界
 
-Tailscale 解决设备之间的私有网络连接，桌面服务仍负责账户认证和桌面权限。网络访问控制不会自动替代主机防火墙，也不会限制服务通过其他网络接口被访问。
+组网方案解决设备之间的私有网络连接，桌面服务仍负责账户认证和桌面权限。网络访问控制不会自动替代主机防火墙，也不会限制服务通过其他网络接口被访问。
 
 对团队使用，围绕“谁可以从哪台设备访问哪台主机”规划权限；不要把加入同一网络理解为所有成员都应互相拥有桌面控制权限。[Tailscale 访问控制](https://tailscale.com/docs/features/access-control/acls)
 
@@ -181,6 +207,7 @@ Tailscale 解决设备之间的私有网络连接，桌面服务仍负责账户�
 | 类别 | 文档与项目 |
 | --- | --- |
 | 私有网络 | [Tailscale 下载](https://tailscale.com/download) · [连接类型](https://tailscale.com/docs/reference/connection-types) · [访问控制](https://tailscale.com/docs/features/access-control/acls) |
+| VPS 自搭 | [操作指南](docs/self-hosted.md) · [WireGuard](https://www.wireguard.com/quickstart/) · [NetBird](https://docs.netbird.io/selfhosted/selfhosted-quickstart) · [Headscale](https://headscale.net/stable/) |
 | Windows | [远程桌面使用说明](https://support.microsoft.com/en-us/windows/experience/connectivity-networking/how-to-use-remote-desktop) · [Windows App](https://learn.microsoft.com/en-us/windows-app/get-started-connect-devices-desktops-apps?pivots=remote-pc) |
 | Linux | [GNOME 远程登录](https://help.gnome.org/gnome-help/remote-login.html) · [GNOME Remote Desktop](https://github.com/GNOME/gnome-remote-desktop) · [xrdp](https://github.com/neutrinolabs/xrdp) |
 | macOS | [启用屏幕共享](https://support.apple.com/guide/mac-help/mh11848/mac) · [连接另一台 Mac](https://support.apple.com/guide/mac-help/mh14066/mac) · [VNC 兼容说明](https://support.apple.com/guide/remote-desktop/apde0dd523e/mac) |
